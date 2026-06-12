@@ -1,0 +1,21 @@
+{
+  "name": "kokoro-server",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "Apache-2.0",
+  "type": "module",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "kokoro-js": "^1.2.1"
+  },
+  "allowScripts": {
+    "onnxruntime-node@1.21.0": true
+  }
+}
