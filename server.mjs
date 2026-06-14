@@ -14,7 +14,7 @@ var device = 'cpu';
 var gpuEnv = (process.env.KOKORO_GPU || '').toLowerCase();
 if (gpuEnv === 'true' || gpuEnv === '1' || gpuEnv === 'yes') {
   device = 'cuda';
-} else if (gpuEnv) {
+} else if (gpuEnv && gpuEnv !== 'false' && gpuEnv !== 'no' && gpuEnv !== '0') {
   device = gpuEnv;
 }
 
