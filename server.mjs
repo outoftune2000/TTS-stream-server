@@ -1,12 +1,22 @@
+import 'dotenv/config';
 import os from 'os';
 import express from 'express';
 import cors from 'cors';
 import { KokoroTTS, TextSplitterStream } from 'kokoro-js';
 
-process.env.OMP_NUM_THREADS = process.env.OMP_NUM_THREADS || String(os.cpus().length);
+// Benchmark: 4 threads is the sweet spot for this q4 model on this CPU
+process.env.OMP_NUM_THREADS = process.env.OMP_NUM_THREADS || '4';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+var device = 'cpu';
+var gpuEnv = (process.env.KOKORO_GPU || '').toLowerCase();
+if (gpuEnv === 'true' || gpuEnv === '1' || gpuEnv === 'yes') {
+  device = 'cuda';
+} else if (gpuEnv) {
+  device = gpuEnv;
+}
 
 let tts = null;
 let ready = false;
@@ -16,10 +26,11 @@ function serverReady() {
 }
 
 async function initEngine() {
+  console.log('Device: ' + device);
   console.log('Loading Kokoro model (first time downloads ~82MB from HuggingFace)...');
   tts = await KokoroTTS.from_pretrained(
     'onnx-community/Kokoro-82M-v1.0-ONNX',
-    { dtype: 'q8', device: 'cpu' }
+    { dtype: 'q4', device: device }
   );
   const voiceCount = Object.keys(tts.voices).length;
   console.log(`Kokoro ready — ${voiceCount} voices available`);
@@ -33,10 +44,33 @@ async function initEngine() {
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
+function logLine(req, extra) {
+  var parts = [new Date().toISOString(), req.method, req.path];
+  if (extra) parts.push(extra);
+  return parts.join(' ');
+}
+
+app.use((req, res, next) => {
+  var extra = '';
+  if (req.path === '/tts' || req.path === '/tts/stream') {
+    var body = req.body || {};
+    extra = 'voice=' + (body.voice || 'af_heart') + ' len=' + String(body.text || '').length;
+  }
+  console.log(logLine(req, '→ ' + extra));
+
+  var start = Date.now();
+  res.on('finish', function () {
+    var ms = Date.now() - start;
+    console.log(logLine(req, '← ' + res.statusCode + ' (' + ms + 'ms)'));
+  });
+  next();
+});
+
 app.get('/health', (_req, res) => {
   res.json({
     status: serverReady() ? 'ok' : 'loading',
     ready,
+    device: device,
     threads: Number(process.env.OMP_NUM_THREADS),
   });
 });
@@ -136,7 +170,7 @@ initEngine().then(() => {
     console.log(`  POST /tts/stream — streaming TTS (SSE)`);
     console.log(`  GET  /voices     — list voices`);
     console.log(`  GET  /health     — health check`);
-    console.log(`  OMP threads: ${process.env.OMP_NUM_THREADS}`);
+    console.log(`  Device: ${device}, OMP threads: ${process.env.OMP_NUM_THREADS}`);
   });
 }).catch(err => {
   console.error('Failed to initialize Kokoro:', err);
